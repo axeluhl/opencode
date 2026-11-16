@@ -17,7 +17,7 @@ const page = (...ids: string[]) => ({ data: ids.map(item), has_more: false, last
 
 const setup = Effect.fn(function* (endpoint: { baseURL: string; authToken?: string; apiKey?: string }) {
   const plugins = yield* Plugin.Service
-  const ctx = yield* PluginHost.make(plugins)
+  const ctx = yield* PluginHost.make(plugins, Discovery.id)
   yield* Discovery.effect({
     ...ctx,
     options: { providers: { [providerID]: { name: "Local Proxy", ...endpoint } } },
@@ -84,7 +84,7 @@ it.live("loads all pages over HTTP and preserves advertised IDs, names, and auth
 it.effect("inherits catalog metadata without importing unadvertised models or upstream request settings", () =>
   Effect.gen(function* () {
     const plugins = yield* Plugin.Service
-    const ctx = yield* PluginHost.make(plugins)
+    const ctx = yield* PluginHost.make(plugins, "test.catalog")
     yield* ctx.provider.transform((editor) => {
       editor.add({
         info: { ...Provider.Info.empty(Provider.ID.anthropic), activation: "disabled" },
