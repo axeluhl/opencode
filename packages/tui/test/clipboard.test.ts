@@ -161,6 +161,12 @@ test("rejects only when no clipboard route accepted the write", async () => {
   expect(writes).toEqual([["hello", { destination: "all-available", selection: "clipboard" }]])
 })
 
+test("rejects reads when no clipboard route is supported", async () => {
+  const clipboard = createClipboardAdapter(coreClipboard({ read: { status: "unsupported" } }))
+
+  await expect(clipboard.read()).rejects.toThrow("Clipboard read is not supported on this system")
+})
+
 test.each([
   { selections: undefined, failed: "primary", writes: ["clipboard"], rejects: false },
   { selections: ["clipboard", "primary"], failed: "primary", writes: ["clipboard", "primary"], rejects: false },
