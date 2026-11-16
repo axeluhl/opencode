@@ -121,6 +121,12 @@ the other machines).
 
 ### Updating the upstream base
 
+The selection features currently include the `v2.3.0` source commit
+(`73abe63ac23224d88e739e7028882e547ef65a79`), so use v2.3.0 or a later release containing that commit.
+Their merge resolutions preserve upstream clipboard-read errors, tracked pasted-text expansion, and prompt design
+settings together with PRIMARY copy, middle-click paste, and cursor-preserving pointer selection. The feature list
+also retains Ctrl+Backspace handling and the `--mouse` / `--no-mouse` override.
+
 Use the `dev` source commit of the release, not the release tag itself. For example, for v2.2.4:
 
 ```bash
@@ -134,6 +140,13 @@ back into `dev` through a separate squash commit, so successive release tags are
 another. Merging a tag into a feature branch can therefore create dozens of release-metadata conflicts on the next
 upgrade. Only `local-build` should start from the tag. When choosing a newer `dev` source commit, the feature branch
 then requires a release containing that source commit.
+
+When an upgrade conflicts, commit the source-base merge and its resolutions on the affected feature branch, then
+merge updated dependencies into dependent features (`middle-click-paste` into `prompt-pointer-selection`). Push
+each changed feature explicitly, for example `git push fork refs/heads/middle-click-paste:refs/heads/middle-click-paste`.
+Return to a clean `local-build` checkout and run `opencode-rebuild`. Fast-forward feature updates transfer the
+resolutions to other machines automatically; a resolution committed only on `local-build` relies on local rerere
+when that integration branch is recreated.
 
 ### Taking over a rewritten feature branch
 
