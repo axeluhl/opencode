@@ -18,9 +18,9 @@ import {
 import type { SessionID } from "@opencode/schema/session-id"
 import { Global } from "@opencode/util/global"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { Clock, Context, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Context, Effect, Layer, Option, Schema, Semaphore } from "effect"
 import { Bus } from "./bus.js"
-import { Config } from "./config.js"
+import { Flag } from "./flag.js"
 import { KV } from "./kv.js"
 import { Location } from "./location.js"
 import { Mime } from "./mime.js"
@@ -200,11 +200,23 @@ export const locate = (kv: KV.Interface, id: ID) =>
     }),
   )
 
+// The artifact service is location-scoped while artifact directories are global, so one lock per artifact
+// is shared by every location in this process. It serializes directory swaps so two writes cannot move the
+// same directory out from under each other.
+const writeLocks = new Map<ID, Semaphore.Semaphore>()
+const lockFor = (id: ID) => {
+  const current = writeLocks.get(id)
+  if (current) return current
+  const created = Semaphore.makeUnsafe(1)
+  writeLocks.set(id, created)
+  return created
+}
+
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
-    const config = yield* Config.Service
+    const flags = yield* Flag.Service
     const global = yield* Global.Service
     const kv = yield* KV.Service
     const location = yield* Location.Service
@@ -212,6 +224,12 @@ const layer = Layer.effect(
 
     const rootDir = path.join(global.data, "artifacts")
     const itemDir = (id: ID) => path.join(rootDir, id)
+    const requireRecord = (id: ID) =>
+      loadProjectRecord(kv, id, location.project.id).pipe(
+        Effect.flatMap((existing) =>
+          existing ? Effect.succeed(existing) : Effect.fail(new NotFoundError({ artifactID: id })),
+        ),
+      )
 
     const localProvider: ProviderImplementation = {
       id: LocalProviderID,
@@ -220,15 +238,16 @@ const layer = Layer.effect(
       prompt:
         "Artifacts are served as HTML by this OpenCode server. Only people who can reach this server can open them.",
       create: (input) =>
-        replaceDirectoryFiles(itemDir(input.id), input.files).pipe(
-          Effect.as({ url: `/api/experimental/artifacts/${encodeURIComponent(input.id)}/view/` }),
+        lockFor(input.id).withPermit(
+          replaceDirectoryFiles(itemDir(input.id), input.files).pipe(Effect.as({ url: viewURL(input.id) })),
         ),
-      read: (id) => readDirectoryFiles(itemDir(id)),
+      read: (id) => lockFor(id).withPermit(readDirectoryFiles(itemDir(id))),
       update: (id, input) =>
-        replaceDirectoryFiles(itemDir(id), input.files).pipe(
-          Effect.as({ url: `/api/experimental/artifacts/${encodeURIComponent(id)}/view/` }),
+        lockFor(id).withPermit(
+          replaceDirectoryFiles(itemDir(id), input.files).pipe(Effect.as({ url: viewURL(id) })),
         ),
-      delete: (id) => Effect.promise(() => fs.rm(itemDir(id), { recursive: true, force: true })),
+      delete: (id) =>
+        lockFor(id).withPermit(Effect.promise(() => fs.rm(itemDir(id), { recursive: true, force: true }))),
     }
 
     const snapshotProviders = (data: Data) =>
@@ -262,10 +281,7 @@ const layer = Layer.effect(
       notify: State.changes(snapshotProviders, () => bus.publish(Event.Updated, {}).pipe(Effect.asVoid)),
     })
 
-    const isEnabled = Effect.fn("Artifact.enabled")(function* () {
-      const entries = yield* config.entries()
-      return Config.latest(entries, "experimental")?.artifacts === true
-    })
+    const isEnabled = Effect.fn("Artifact.enabled")(() => flags.enabled("artifacts"))
 
     const requireEnabled = () =>
       isEnabled().pipe(Effect.flatMap((on) => (on ? Effect.void : Effect.fail(new DisabledError()))))
@@ -349,7 +365,7 @@ const layer = Layer.effect(
           ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
           title,
           entry,
-          url: created.url ?? `/api/experimental/artifacts/${encodeURIComponent(id)}/view/`,
+          url: created.url ?? viewURL(id),
           time: { created: now, updated: now },
         })
         yield* kv.set(
@@ -364,14 +380,12 @@ const layer = Layer.effect(
       }),
       info: Effect.fn("Artifact.info")(function* (id) {
         yield* requireEnabled()
-        const existing = yield* loadProjectRecord(kv, id, location.project.id)
-        if (!existing) return yield* new NotFoundError({ artifactID: id })
+        const existing = yield* requireRecord(id)
         return existing.info
       }),
       get: Effect.fn("Artifact.get")(function* (id) {
         yield* requireEnabled()
-        const existing = yield* loadProjectRecord(kv, id, location.project.id)
-        if (!existing) return yield* new NotFoundError({ artifactID: id })
+        const existing = yield* requireRecord(id)
         const provider = yield* resolveProvider(existing.info.provider)
         const raw = yield* provider
           .read(id)
@@ -384,8 +398,7 @@ const layer = Layer.effect(
       update: Effect.fn("Artifact.update")(function* (id, input) {
         yield* requireEnabled()
         yield* checkSession(input.sessionID)
-        const existing = yield* loadProjectRecord(kv, id, location.project.id)
-        if (!existing) return yield* new NotFoundError({ artifactID: id })
+        const existing = yield* requireRecord(id)
         const title = input.title === undefined ? existing.info.title : input.title.trim()
         if (!title) return yield* new InvalidError({ reason: "Artifact title must not be empty", field: "title" })
         const files = yield* normalizeFiles(encodeStringFiles(input.files))
@@ -420,8 +433,7 @@ const layer = Layer.effect(
       }),
       remove: Effect.fn("Artifact.remove")(function* (id) {
         yield* requireEnabled()
-        const existing = yield* loadProjectRecord(kv, id, location.project.id)
-        if (!existing) return yield* new NotFoundError({ artifactID: id })
+        const existing = yield* requireRecord(id)
         const provider = state.get().providers.get(existing.info.provider)
         if (provider) {
           yield* provider
@@ -432,8 +444,7 @@ const layer = Layer.effect(
       }),
       readLocalFile: Effect.fn("Artifact.readLocalFile")(function* (id, subpath) {
         yield* requireEnabled()
-        const existing = yield* loadProjectRecord(kv, id, location.project.id)
-        if (!existing) return yield* new NotFoundError({ artifactID: id })
+        const existing = yield* requireRecord(id)
         if (existing.info.provider !== LocalProviderID) {
           return yield* new InvalidError({
             reason: `Artifact ${id} is hosted by provider "${existing.info.provider}", not the local server`,
@@ -459,7 +470,7 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Bus.node, Config.node, Global.node, KV.node, Location.node, Session.node],
+  deps: [Bus.node, Flag.node, Global.node, KV.node, Location.node, Session.node],
 })
 
 function encodeStringFiles(files: Readonly<Record<string, string>>) {
@@ -482,9 +493,14 @@ function detectFileMime(filePath: string, bytes: Uint8Array) {
 }
 
 function normalizePath(raw: string): Effect.Effect<string, InvalidError> {
-  const trimmed = raw.replaceAll("\\", "/").replace(/^(?:\.\/)+/u, "").replace(/^\/+/u, "")
+  const trimmed = raw
+    .replaceAll("\\", "/")
+    .replace(/^(?:\.\/)+/u, "")
+    .replace(/^\/+/u, "")
   if (!trimmed || trimmed.includes("\0")) {
-    return Effect.fail(new InvalidError({ reason: `Invalid artifact file path: ${JSON.stringify(raw)}`, field: "files" }))
+    return Effect.fail(
+      new InvalidError({ reason: `Invalid artifact file path: ${JSON.stringify(raw)}`, field: "files" }),
+    )
   }
   const segments = trimmed.split("/")
   if (segments.some((part) => !part || part === "." || part === "..")) {
@@ -532,6 +548,10 @@ function resolveEntry(files: Readonly<Record<string, Uint8Array>>, requested?: s
   )
 }
 
+function viewURL(id: ID) {
+  return `/api/experimental/artifacts/${encodeURIComponent(id)}/view/`
+}
+
 function loadProjectRecord(kv: KV.Interface, id: ID, projectID: string) {
   return kv.get(ItemPrefix + id).pipe(
     Effect.map((stored) => {
@@ -543,21 +563,14 @@ function loadProjectRecord(kv: KV.Interface, id: ID, projectID: string) {
 }
 
 function scanProjectInfos(kv: KV.Interface, projectID: string) {
-  return Effect.gen(function* () {
-    const results: Info[] = []
-    let after: string | undefined
-    while (true) {
-      const page = yield* kv.scan({ prefix: ItemPrefix, after, limit: 500 })
-      results.push(
-        ...page.entries.flatMap((entry) => {
-          const decoded = decodeStoredRecord(entry.value)
-          return Option.isSome(decoded) && decoded.value.projectID === projectID ? [decoded.value.info] : []
-        }),
-      )
-      if (!page.next) return results
-      after = page.next
-    }
-  })
+  return KV.scanAll(kv, ItemPrefix, 500).pipe(
+    Effect.map((entries) =>
+      entries.flatMap((entry) => {
+        const decoded = decodeStoredRecord(entry.value)
+        return Option.isSome(decoded) && decoded.value.projectID === projectID ? [decoded.value.info] : []
+      }),
+    ),
+  )
 }
 
 function replaceDirectoryFiles(baseDir: string, files: Readonly<Record<string, Uint8Array>>) {
