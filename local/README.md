@@ -110,9 +110,16 @@ that does not refresh itself yet, run `sh local/bin/opencode-rebuild` from a cle
 
 ### Native terminal mouse selection
 
-Run `opencode --no-mouse` to let the terminal handle drag selection and middle-click paste, including over SSH.
-The flag overrides the `mouse` setting in `~/.config/opencode/cli.json` for that invocation, including config reloads.
-Use `--mouse` to force capture on; omitting either flag uses the configured setting.
+To let the terminal handle drag selection and middle-click paste for one launch, including over SSH, use the
+upstream `OPENCODE_CLI_CONFIG_CONTENT` override:
+
+```bash
+OPENCODE_CLI_CONFIG_CONTENT='{"mouse":false}' opencode   # use '{"mouse":true}' to force capture on
+```
+
+It is merged over `~/.config/opencode/cli.json` on every config load and reload and is never written to the file.
+Keep the inner double quotes when wrapping it in an alias; invalid JSON is ignored without a warning. This replaces
+the former `--mouse` / `--no-mouse` feature branch (see issue #60942).
 
 ## Changing a feature
 
@@ -125,7 +132,7 @@ The selection features currently include the `v2.3.0` source commit
 (`73abe63ac23224d88e739e7028882e547ef65a79`), so use v2.3.0 or a later release containing that commit.
 Their merge resolutions preserve upstream clipboard-read errors, tracked pasted-text expansion, and prompt design
 settings together with PRIMARY copy, middle-click paste, and cursor-preserving pointer selection. The feature list
-also retains Ctrl+Backspace handling and the `--mouse` / `--no-mouse` override.
+also retains Ctrl+Backspace handling.
 
 Use the `dev` source commit of the release, not the release tag itself. For example, for v2.2.4:
 
