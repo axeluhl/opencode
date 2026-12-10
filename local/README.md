@@ -118,8 +118,14 @@ OPENCODE_CLI_CONFIG_CONTENT='{"mouse":false}' opencode   # use '{"mouse":true}' 
 ```
 
 It is merged over `~/.config/opencode/cli.json` on every config load and reload and is never written to the file.
-Keep the inner double quotes when wrapping it in an alias; invalid JSON is ignored without a warning. This replaces
-the former `--mouse` / `--no-mouse` feature branch (see issue #60942).
+Keep the inner double quotes when wrapping it in an alias; invalid JSON is ignored without a warning. For example,
+add this to `~/.bashrc`:
+
+```bash
+alias opencode-nomouse="OPENCODE_CLI_CONFIG_CONTENT='{\"mouse\":false}' opencode"
+```
+
+This replaces the former `--mouse` / `--no-mouse` feature branch (see issue #60942).
 
 ## Changing a feature
 
