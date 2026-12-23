@@ -161,12 +161,6 @@ test("rejects only when no clipboard route accepted the write", async () => {
   expect(writes).toEqual([["hello", { destination: "all-available", selection: "clipboard" }]])
 })
 
-test("rejects reads when no clipboard route is supported", async () => {
-  const clipboard = createClipboardAdapter(coreClipboard({ read: { status: "unsupported" } }))
-
-  await expect(clipboard.read()).rejects.toThrow("Clipboard read is not supported on this system")
-})
-
 test.each([
   { selections: undefined, failed: "primary", writes: ["clipboard"], rejects: false },
   { selections: ["clipboard", "primary"], failed: "primary", writes: ["clipboard", "primary"], rejects: false },
@@ -207,4 +201,31 @@ test.each([
   const result = await clipboard.write("text", input.selections).then(undefined, (error) => error)
   expect(result).toBe(input.rejects ? failure : undefined)
   expect(writes).toEqual([...input.writes])
+})
+
+test.each([
+  { selections: ["clipboard", "primary"], rejected: "primary", rejects: false },
+  { selections: ["clipboard", "primary"], rejected: "clipboard", rejects: true },
+] as const)("only rejects when the first selection rejects: %o", async (input) => {
+  const writes: string[] = []
+  const failure = new Error("selection rejected")
+  const clipboard = createClipboardAdapter(
+    coreClipboard({
+      onWrite: (_text, options) => {
+        const selection = options.selection ?? "clipboard"
+        writes.push(selection)
+        if (selection === input.rejected) throw failure
+      },
+    }),
+  )
+
+  const result = await clipboard.write("text", input.selections).then(undefined, (error) => error)
+  expect(result).toBe(input.rejects ? failure : undefined)
+  expect(writes).toEqual([...input.selections])
+})
+
+test("rejects reads when no clipboard route is supported", async () => {
+  const clipboard = createClipboardAdapter(coreClipboard({ read: { status: "unsupported" } }))
+
+  await expect(clipboard.read()).rejects.toThrow("Clipboard read is not supported on this system")
 })

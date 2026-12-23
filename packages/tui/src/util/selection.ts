@@ -1,6 +1,9 @@
 import type { SelectionBehavior } from "@opentui/core"
-import type { CopyMode } from "../config"
 import type { ClipboardSelections, ClipboardService } from "../context/clipboard"
+
+// Kept local to avoid pulling ../config (@opentui/keymap/extras) ahead of keymap types in app.tsx,
+// which triggers a module-order TS2345 in src/context/keymap.tsx under @opentui/keymap 0.9.18.
+type CopyMode = "manual" | "select" | "primary" | "both"
 
 type Toast = {
   show: (input: { message: string; variant: "info" | "success" | "warning" | "error" }) => void
