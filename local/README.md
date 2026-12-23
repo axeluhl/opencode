@@ -109,6 +109,24 @@ git show fork/local-setup:local/bin/opencode-rebuild | sh
 
 This runs the updated rebuild script directly; it refreshes the installed scripts and rebuilds normally.
 
+### Older build hosts
+
+Git versions before 2.10 mishandle `text=auto eol=lf`: they treat binary files as text, so images and fonts can appear
+modified immediately after `git reset --hard`. To work around this on a Linux checkout, remove the `eol` attribute
+locally while preserving each path's `text` setting and binary exceptions:
+
+```bash
+printf '\n* !eol\n' >> .git/info/attributes
+git status --short
+```
+
+The override is local to this checkout and survives rebuilding `local-build`. Check any remaining modifications
+before rebuilding; the override does not discard edits.
+
+If `node --version` fails (including when an installed Node binary requires newer system libraries), `opencode-rebuild`
+temporarily provides Bun as `node` for install hooks and build subprocesses. The alias is scoped to the rebuild and
+removed on exit. Bun itself must run successfully on the host.
+
 ### Build version
 
 The local binary embeds the release version with build metadata, for example `2.2.5+local.a73c5c6b56`, and keeps the

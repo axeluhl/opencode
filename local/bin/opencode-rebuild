@@ -56,6 +56,13 @@ if [ -n "$changed" ]; then
     fi
   done
 fi
+# Install hooks use node shebangs even when Bun is the package manager. Some hosts have no runnable Node.
+if ! node --version >/dev/null 2>&1; then
+  runtime=$(mktemp -d "$HOME/.local/bin/.opencode-runtime.XXXXXX")
+  trap 'rm -rf "$runtime"' 0
+  ln -s "$(command -v bun)" "$runtime/node"
+  export PATH="$runtime:$PATH"
+fi
 bun install
 cd packages/cli
 rm -rf dist-local.next dist-local.old
