@@ -77,8 +77,9 @@ For development, run `bun run test` and `bun typecheck` from `local`, then `bun 
 
 - `origin` is anomalyco/opencode, `fork` is axeluhl/opencode.
 - Feature branches, listed in `local/features`, start from the `dev` commit of a release, so they can become PRs
-  against `dev` and merge into a release without unreleased `dev` changes. `middle-click-paste` merges the original
-  commits of PR #32370; `prompt-pointer-selection` builds on `middle-click-paste`.
+  against `dev` and merge into a release without unreleased `dev` changes. `middle-click-paste` retains the original
+  commits of PR #32370 in its history; PRIMARY copying now comes from upstream. The branch adds middle-click PRIMARY
+  paste, and `prompt-pointer-selection` builds on it to keep mouse selections from moving the prompt cursor.
 - `local-build` is the release tag of the installed official version with all feature branches merged in. It is
   recreated on each release. The fork publishes a snapshot of `local-build` as its default branch.
 - The official opencode stays in `~/.opencode/bin` and owns the shared background service. Both versions share
@@ -134,11 +135,12 @@ the other machines).
 
 ### Updating the upstream base
 
-The selection features currently include the `v2.3.0` source commit
-(`73abe63ac23224d88e739e7028882e547ef65a79`), so use v2.3.0 or a later release containing that commit.
-Their merge resolutions preserve upstream clipboard-read errors, tracked pasted-text expansion, and prompt design
-settings together with PRIMARY copy, middle-click paste, and cursor-preserving pointer selection. The feature list
-also retains Ctrl+Backspace handling.
+The selection features currently include the `v2.6.7` source commit
+(`2bf34b3e01552db6e50f062dc81a93ec2baca3f5`), so use v2.6.7 or a later release containing that commit.
+Upstream now includes PR #32370's PRIMARY copy support and ignores failures of secondary clipboard destinations.
+The feature branches keep those fixes, clipboard-read errors, tracked pasted-text expansion, and prompt settings
+together with middle-click paste and cursor-preserving pointer selection. Duplicate clipboard-write tests from the
+upstream squash have been consolidated. The feature list also retains Ctrl+Backspace handling.
 
 Use the `dev` source commit of the release, not the release tag itself. For example, for v2.2.4:
 
