@@ -8,7 +8,7 @@ set -e
 repo=/usr/local/src/opencode
 export PATH="$HOME/.bun/bin:$PATH"
 cd "$repo"
-if [ "$(git branch --show-current)" != local-build ] || [ -n "$(git status --porcelain)" ]; then
+if [ "$(git symbolic-ref --quiet --short HEAD)" != local-build ] || [ -n "$(git status --porcelain)" ]; then
   echo "Expected a clean checkout of local-build in $repo." >&2
   exit 1
 fi

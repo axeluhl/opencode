@@ -98,6 +98,17 @@ Both commands install all three scripts from the local `local-setup` branch befo
 themselves if their script changed. `opencode-rebuild` fetches `local-setup` first; `opencode-update` refreshes the
 scripts even when the official release is unchanged. Scripts retain the checkout path selected during installation.
 
+If an older installed `opencode-rebuild` fails with `unknown option 'show-current'`, its branch check requires Git
+2.22 and fails before the script can refresh itself. The current script uses `git symbolic-ref --quiet --short HEAD`
+instead. From a clean `local-build` checkout at `/usr/local/src/opencode`, bootstrap the fix with:
+
+```bash
+git fetch --no-tags fork refs/heads/local-setup:refs/remotes/fork/local-setup
+git show fork/local-setup:local/bin/opencode-rebuild | sh
+```
+
+This runs the updated rebuild script directly; it refreshes the installed scripts and rebuilds normally.
+
 ### Build version
 
 The local binary embeds the release version with build metadata, for example `2.2.5+local.a73c5c6b56`, and keeps the
